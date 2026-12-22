@@ -356,6 +356,14 @@ module Jsonapi
       (swagger_type_from_column_type(declared.presence || col&.type) || :string).to_sym
     end
 
+    # The type as Ruby source for the generated request spec. A nullable
+    # attribute may declare a list such as ['integer', 'null'].
+    def ruby_type(type)
+      return "[#{type.map { |t| ruby_type(t) }.join(', ')}]" if type.is_a?(Array)
+
+      ":#{type}"
+    end
+
     # The format the resource declares for the attribute, else the one of its
     # declared type or of its column.
     def swagger_format(column, name = column.name)

@@ -67,7 +67,8 @@ RSpec.describe Jsonapi::SwaggerGenerator do
   describe 'array item types' do
     let(:type_info) do
       { ids: { type: :array, items_type: :integer }, names: { type: :array, items_type: :string },
-        contact_ids: { type: :array, items: { type: :integer } }, unknown: { type: :array } }
+        contact_ids: { type: :array, items: { type: :integer } }, unknown: { type: :array },
+        scores: { type: :array, items: { type: %w[integer null] } } }
     end
     let(:columns) do
       [column_class.new(name: 'tags', type: :text, array: true, null: true),
@@ -87,10 +88,30 @@ RSpec.describe Jsonapi::SwaggerGenerator do
       expect(@items).to eq(%i[string string integer])
     end
 
+    it 'keeps a list of item types' do
+      expect(described_attribute(:scores)).to include(items_type: %w[integer null])
+    end
+
     it 'names the attribute when it has to guess' do
       expect { described_attribute(:unknown) }
         .to output(/MachineResource.*unknown.*items_type/).to_stderr
       expect(described_attribute(:unknown)).to include(items_type: :string)
+    end
+  end
+
+  describe 'types in the generated request spec' do
+    it 'writes a single type as a symbol' do
+      expect(generator.send(:ruby_type, 'integer')).to eq(':integer')
+    end
+
+    it 'writes a list of types as an array, not as a symbol' do
+      expect(generator.send(:ruby_type, [:integer, 'null'])).to eq('[:integer, :null]')
+    end
+
+    it 'leaves no type in the template interpolated as a symbol' do
+      template = File.read(File.join(described_class.source_root, 'swagger.rb.erb'))
+
+      expect(template).not_to match(/type: :<%=/)
     end
   end
 end
