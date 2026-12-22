@@ -355,10 +355,12 @@ module Jsonapi
       items_type.to_sym
     end
 
+    # OpenAPI formats (https://spec.openapis.org/registry/format/): a timestamp
+    # is `date-time` (RFC 3339), not `datetime`, which no tool knows.
     def swagger_format(column)
       case column.type
       when :date then 'date'
-      when :datetime then 'datetime'
+      when :datetime, :timestamp, :timestamptz then 'date-time'
       when :float then 'double'
       end
     end
