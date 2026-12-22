@@ -194,7 +194,7 @@ RSpec.describe '<%= resources_name %>', type: :request do
                           properties: {
   <% creatable_fields.each do |attr| -%>
                         <%= attr %>: {
-                          type: :<%= columns_with_comment[attr][:type] %>,
+                          type: <%= ruby_type(columns_with_comment[attr][:type]) %>,
   <% if columns_with_comment[attr][:format] -%>
                           format: :'<%=columns_with_comment[attr][:format]%>',
   <% end -%>
@@ -203,7 +203,7 @@ RSpec.describe '<%= resources_name %>', type: :request do
   <% end -%>
   <% if columns_with_comment[attr][:is_array] -%>
                           items: {
-                            type: :<%= columns_with_comment[attr][:items_type] %>,
+                            type: <%= ruby_type(columns_with_comment[attr][:items_type]) %>,
   <% if columns_with_comment[attr][:items_properties] -%>
                             properties: :<%= columns_with_comment[attr][:items_properties] %>,
   <%end%>
@@ -298,7 +298,7 @@ path '/<%= route_resources %>/{id}' do
                           properties: {
   <% updatable_fields.each do |attr| -%>
                         <%= attr %>: {
-                          type: :<%= columns_with_comment[attr][:type] %>,
+                          type: <%= ruby_type(columns_with_comment[attr][:type]) %>,
   <% if columns_with_comment[attr][:format] -%>
                           format: :'<%=columns_with_comment[attr][:format]%>',
   <% end -%>
@@ -307,7 +307,7 @@ path '/<%= route_resources %>/{id}' do
   <% end -%>
   <% if columns_with_comment[attr][:is_array] -%>
                           items: {
-                            type: :<%= columns_with_comment[attr][:items_type] %>
+                            type: <%= ruby_type(columns_with_comment[attr][:items_type]) %>
   <% if columns_with_comment[attr][:items_properties] -%>
                             properties: :<%= columns_with_comment[attr][:items_properties] %>,
   <%end%>
