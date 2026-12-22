@@ -2,6 +2,15 @@ module Jsonapi
   class SwaggerGenerator < Rails::Generators::NamedBase
     desc 'Create a JSONAPI Swagger.'
     source_root File.expand_path('templates', __dir__)
+
+    # Date and time column types with their OpenAPI format
+    # (https://spec.openapis.org/registry/format/). A timestamp is `date-time`
+    # (RFC 3339), not `datetime`, which no tool knows. A time of day has no
+    # format: Rails serializes it with a date.
+    TEMPORAL_FORMATS = {
+      date: 'date', datetime: 'date-time', timestamp: 'date-time', timestamptz: 'date-time', time: nil
+    }.freeze
+
     def create_swagger_file
       results = []
       if Jsonapi::Swagger.use_rswag
@@ -238,6 +247,8 @@ module Jsonapi
         clos.default_proc = proc do |h, k|
           t = swagger_type(nil, k.to_s)
           attr_descr = attribute_default.merge(type: t, is_array: t == :array)
+          format = swagger_format(nil, k)
+          attr_descr[:format] = format if format
           if t == :array
             attr_descr[:items_type] = array_items_type(k, nil)
             items_properties = type_info&.dig(k.to_sym, :items_properties)
@@ -265,7 +276,7 @@ module Jsonapi
             enum: column_value_enum(col, col_name)
           }
 
-          format = swagger_format(col)
+          format = swagger_format(col, col_name)
           clos[col_name.to_sym][:format] = format unless format.nil?
           if clos[col_name.to_sym][:type] == :object
             clos[col_name.to_sym][:properties] = column_value_properties(col, col_name)
@@ -313,20 +324,11 @@ module Jsonapi
       name ||= column&.name
       return :array if column&.array
 
-      type = swagger_type_from_column_type(column&.type)
+      declared = declared_type(name)
+      # a declared column type such as :datetime is no OpenAPI type
+      return 'string' if temporal_type?(declared)
 
-      type_info = resource_klass.attribute_type_info
-
-      if type_info[name.to_sym].present?
-        t = type_info[name.to_sym]
-        return t[:type] if t.is_a?(Hash)
-
-        t
-      elsif !type.nil?
-        type
-      else
-        :string
-      end
+      declared || swagger_type_from_column_type(column&.type) || :string
     end
 
     # derives the swagger attribute type from AR database column type, also accepts json schema types
@@ -336,33 +338,53 @@ module Jsonapi
       when :boolean then 'boolean'
       when :real, :number, :float, :decimal, :bigdecimal then 'number'
       when :object, :jsonb, :json then 'object'
+      when *TEMPORAL_FORMATS.keys then 'string'
       end
     end
 
     # derives the items type of an array type.
     def array_items_type(attribute, col = nil)
-      items_type = col.type if col
+      type_info = declared_type_info(attribute)
+      declared = type_info[:items_type] || (type_info[:items][:type] if type_info[:items].is_a?(Hash))
+      return declared if declared.is_a?(Array)
 
-      type_info = resource_klass.attribute_type_info
-
-      if type_info && type_info&.[](attribute.to_sym).is_a?(Hash) && type_info&.[](attribute.to_sym)&.[](:items_type)
-        items_type = type_info&.[](attribute.to_sym)&.[](:items_type)
-        items_type = swagger_type_from_column_type(items_type) if items_type
+      if declared.blank? && col.nil?
+        warn "#{model_class_name}Resource: no item type for the array attribute '#{attribute}', using string. " \
+             'Declare its items_type in resource_attribute_type_info.'
       end
 
-      return :string if items_type.blank?
-
-      items_type.to_sym
+      (swagger_type_from_column_type(declared.presence || col&.type) || :string).to_sym
     end
 
-    # OpenAPI formats (https://spec.openapis.org/registry/format/): a timestamp
-    # is `date-time` (RFC 3339), not `datetime`, which no tool knows.
-    def swagger_format(column)
-      case column.type
-      when :date then 'date'
-      when :datetime, :timestamp, :timestamptz then 'date-time'
-      when :float then 'double'
-      end
+    # The format the resource declares for the attribute, else the one of its
+    # declared type or of its column.
+    def swagger_format(column, name = column.name)
+      declared_type_info(name)[:format].presence ||
+        swagger_format_from_column_type(declared_type(name)) ||
+        swagger_format_from_column_type(column&.type)
+    end
+
+    def swagger_format_from_column_type(type)
+      return if type.blank? || type.is_a?(Array)
+      return 'double' if type.to_sym == :float
+
+      TEMPORAL_FORMATS[type.to_sym]
+    end
+
+    def temporal_type?(type)
+      type.present? && !type.is_a?(Array) && TEMPORAL_FORMATS.key?(type.to_sym)
+    end
+
+    # The resource declares an attribute as a hash of details or as its bare type.
+    def declared_type_info(name)
+      info = resource_klass.attribute_type_info[name.to_sym]
+      return info if info.is_a?(Hash)
+
+      info.present? ? { type: info } : {}
+    end
+
+    def declared_type(name)
+      declared_type_info(name)[:type].presence
     end
 
     def class_name_to_resource_name(class_name)

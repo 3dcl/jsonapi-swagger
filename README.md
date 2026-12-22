@@ -124,6 +124,10 @@ end
 
 If your resource adds attributes that do not map directly to a database column there are in general no type information attached. As a solution to generate matching json schemas and running specs a const can be defined on your resource class providing a hash with more type info.
 
+- `type`: an OpenAPI type. A date or time column type such as `:datetime` is written as `string` with its format.
+- `format`: the OpenAPI format, e.g. `:"date-time"`. It wins over the format of the database column.
+- `items_type` (or `items: { type: ... }`): the type of the items of an array. If it is missing, the generator writes `string` and prints a warning that names the attribute.
+
 *Example for JSONAPI REsources*
 
 ```
